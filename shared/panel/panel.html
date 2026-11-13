@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FinderWeb</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+
+<header class="fw-header">
+  <div class="fw-title-row">
+    <span class="fw-title">FinderWeb</span>
+    <button id="reloadBtn" type="button" title="Download the Google Sheet again">Reload</button>
+  </div>
+  <div class="fw-status" id="statusLine">No list loaded yet.</div>
+  <div class="fw-tabcounts" id="tabCounts" hidden></div>
+  <div class="fw-status-note" id="statusNote" role="status" hidden></div>
+</header>
+
+<nav class="fw-nav">
+  <button class="fw-navbtn is-active" data-view="results" type="button">Results</button>
+  <button class="fw-navbtn" data-view="settings" type="button">Settings</button>
+</nav>
+
+<section id="permissionBanner" class="fw-banner" hidden>
+  <p>FinderWeb needs permission to read the text of pages and to download your sheet.</p>
+  <button id="grantPermBtn" type="button">Grant access to websites</button>
+</section>
+
+<main id="resultsView" class="fw-view">
+  <div class="fw-scanbar">
+    <button id="scanBtn" type="button">Scan now</button>
+    <label class="fw-toggle"><input type="checkbox" id="autoScanToggle"> Auto-scan</label>
+    <span class="fw-counts" id="resultCounts"></span>
+  </div>
+  <div id="scanSource" class="fw-scan-source" hidden></div>
+
+  <div id="resultsEmpty" class="fw-empty">Load a list in Settings, then click Scan now.</div>
+  <div id="resultsError" class="fw-error" role="alert" hidden></div>
+
+  <div id="resultsList" class="fw-results" hidden>
+    <div class="fw-group" data-tier="exact">
+      <h3>Exact <span class="fw-count" id="countExact">0</span></h3>
+      <ul id="listExact"></ul>
+    </div>
+    <div class="fw-group" data-tier="partial">
+      <h3>Partial <span class="fw-count" id="countPartial">0</span></h3>
+      <ul id="listPartial"></ul>
+    </div>
+    <div class="fw-group" data-tier="fuzzy">
+      <h3>Fuzzy <span class="fw-count" id="countFuzzy">0</span></h3>
+      <ul id="listFuzzy"></ul>
+    </div>
+  </div>
+</main>
+
+<main id="settingsView" class="fw-view" hidden>
+  <fieldset class="fw-fieldset">
+    <legend>Google Sheet</legend>
+    <label for="sheetUrlInput">Sheet link</label>
+    <input type="url" id="sheetUrlInput" placeholder="https://docs.google.com/spreadsheets/d/...">
+    <button id="loadSheetBtn" type="button">Load from Sheet</button>
+    <p class="fw-hint">Share the sheet as “Anyone with the link” → Viewer first. All tabs are read.</p>
+  </fieldset>
+
+  <fieldset class="fw-fieldset">
+    <legend>Manual list</legend>
+    <label for="manualListInput">One title per line</label>
+    <textarea id="manualListInput" rows="6" placeholder="The Guardian (2006) Patrol 720p&#10;American Pie (1999) PL"></textarea>
+    <button id="loadManualBtn" type="button">Load list</button>
+  </fieldset>
+
+  <fieldset class="fw-fieldset">
+    <legend>Matching</legend>
+    <label for="patternInput">Exact match pattern</label>
+    <input type="text" id="patternInput" spellcheck="false" autocomplete="off">
+    <div class="fw-presets" id="patternPresets"></div>
+    <p class="fw-pattern-example" id="patternExample"></p>
+    <p class="fw-pattern-error" id="patternError" role="alert" hidden></p>
+    <p class="fw-hint">{title} is the English title from your list (the text before the year), {year} is its year, * is up to 8 words of anything. Punctuation and capital letters are ignored. Without {year}, years are ignored everywhere.</p>
+
+    <label for="thresholdInput">Fuzzy similarity: <span id="thresholdValue">0.80</span></label>
+    <input type="range" id="thresholdInput" min="0.7" max="0.98" step="0.01" value="0.8">
+    <p class="fw-hint">Lower values catch more typos, and more wrong titles.</p>
+  </fieldset>
+
+  <fieldset class="fw-fieldset">
+    <legend>Cache</legend>
+    <label for="ttlInput">Download the sheet again after (hours)</label>
+    <input type="number" id="ttlInput" min="1" max="720" value="24">
+    <button id="clearCacheBtn" type="button" class="fw-danger">Clear cached list</button>
+  </fieldset>
+
+  <div id="settingsMessage" class="fw-message" role="status" hidden></div>
+</main>
+
+<script src="../vendor/xlsx.mini.min.js"></script>
+<script src="../lib/compat.js"></script>
+<script src="../lib/normalize.js"></script>
+<script src="../lib/parse.js"></script>
+<script src="../lib/pattern.js"></script>
+<script src="../lib/match.js"></script>
+<script src="../lib/sheets.js"></script>
+<script src="../lib/store.js"></script>
+<script src="panel.js"></script>
+</body>
+</html>

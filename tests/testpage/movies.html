@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FinderWeb test page</title>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 760px; margin: 32px auto; line-height: 1.5; color: #1b1f23; }
+  h1 { font-size: 20px; }
+  h2 { font-size: 15px; margin-top: 28px; border-bottom: 1px solid #ddd; }
+  textarea { width: 100%; font-family: Consolas, monospace; font-size: 12px; }
+  .movie { padding: 8px 0; border-bottom: 1px solid #eee; }
+  .expect { color: #777; font-size: 12px; margin-left: 8px; }
+</style>
+</head>
+<body>
+<main>
+<h1>FinderWeb test page</h1>
+<p>
+  Load the extension, open Settings, paste the list below into <b>Manual list</b>, click
+  <b>Load list</b>, then <b>Scan now</b> on this page. Each row says what FinderWeb should
+  report for it with the default pattern <code>{title} ({year})</code>.
+  (Chrome: enable <b>Allow access to file URLs</b> for FinderWeb first.)
+</p>
+<textarea id="fw-list" rows="11" readonly>The Guardian (2006) Patrol 720p
+100 Rifles (1969) 100 karabinów 480p PL
+A Street Cat Named Bob (2016) Kot Bob i ja 1080p
+After Earth (2013) 1000 lat po Ziemi 720p
+American Cyborg Steel Warrior (1993) Amerykański cyborg PL
+American History X (1998) Więzień nienawiści PL
+American Pie (1999) PL (do usuniecia)
+American Pie 2 (2001) PL (do usuniecia)
+Heat (1995) Gorączka
+Open Water (2003) Otwarte morze
+Spiderman (2002) Spider-Man PL</textarea>
+
+<section>
+  <h2>Exact</h2>
+  <div class="movie" data-expect="exact" data-title="The Guardian">
+    Patrol / The Guardian (2006) PL.720p.BluRay.x264-GRP<span class="expect">→ exact: The Guardian</span>
+  </div>
+  <div class="movie" data-expect="exact" data-title="100 Rifles">
+    100.Rifles.1969.480p.WEB-DL<span class="expect">→ exact: 100 Rifles</span>
+  </div>
+  <div class="movie" data-expect="exact" data-title="A Street Cat Named Bob">
+    A Street Cat Named Bob (2016), online in HD<span class="expect">→ exact: A Street Cat Named Bob</span>
+  </div>
+  <div class="movie" data-expect="exact" data-title="American Pie 2">
+    American Pie 2 (2001) 720p<span class="expect">→ exact: American Pie 2 (not American Pie)</span>
+  </div>
+  <div class="movie" data-expect="exact" data-title="Heat">
+    Heat (1995), Al Pacino, Robert De Niro<span class="expect">→ exact: Heat</span>
+  </div>
+</section>
+
+<section>
+  <h2>Partial</h2>
+  <div class="movie" data-expect="partial" data-title="American Cyborg Steel Warrior">
+    American Cyborg: Steel Warrior | Akcja | 1993 | 480p<span class="expect">→ partial: year nearby</span>
+  </div>
+  <div class="movie" data-expect="partial" data-title="Open Water">
+    Open Water, thriller, 2004<span class="expect">→ partial: page says 2004</span>
+  </div>
+</section>
+
+<section>
+  <h2>Fuzzy</h2>
+  <div class="movie" data-expect="fuzzy" data-title="American History X">
+    Więzień nienawiści / American Histroy X (1998) PL.1080p<span class="expect">→ fuzzy: typo</span>
+  </div>
+  <div class="movie" data-expect="fuzzy" data-title="After Earth">
+    AfterEarth 2013 720p<span class="expect">→ fuzzy: joined words</span>
+  </div>
+  <div class="movie" data-expect="fuzzy" data-title="Spiderman">
+    Spider-Man (2002) 1080p<span class="expect">→ fuzzy: split word</span>
+  </div>
+</section>
+
+<section>
+  <h2>No match</h2>
+  <div class="movie" data-expect="none">
+    Psi Patrol i dinozaury / PAW Patrol: The Dino Movie (2026) PLDUB.1080p.AMZN.WEB-DL.Xvid.AC3-MAXX / Dubbing PL<span class="expect">→ nothing (only the English title is matched)</span>
+  </div>
+  <div class="movie" data-expect="none">
+    The Guardian (2018), the remake<span class="expect">→ nothing for this row (different year)</span>
+  </div>
+  <div class="movie" data-expect="none">
+    Kot Bob i ja (2016), recenzja<span class="expect">→ nothing (translated title)</span>
+  </div>
+  <div class="movie" data-expect="none">
+    Heat wave hits Chicago in the summer of 1995<span class="expect">→ nothing (short title needs its year next to it)</span>
+  </div>
+  <div class="movie" data-expect="none">
+    Inception (2010)<span class="expect">→ nothing (not in the list)</span>
+  </div>
+  <div class="movie" data-expect="none">
+    The Matrix (1999)<span class="expect">→ nothing (not in the list)</span>
+  </div>
+</section>
+</main>
+</body>
+</html>

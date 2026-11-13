@@ -1,0 +1,13 @@
+# Test tooling (npm install recreates it from package-lock.json)
+node_modules/
+
+# Release zips created by: .\build.ps1 -Package
+dist/
+
+# Coverage output, logs, OS and editor files
+coverage/
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

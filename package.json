@@ -1,0 +1,45 @@
+{
+  "name": "finderweb",
+  "version": "1.1.1",
+  "private": true,
+  "description": "Chrome and Firefox extensions that find the titles from your list (Google Sheet or pasted list) on the page you are viewing.",
+  "scripts": {
+    "test": "node --test",
+    "coverage": "node --test --experimental-test-coverage --test-coverage-include=shared/lib/*.js --test-coverage-include=shared/content.js --test-coverage-include=shared/panel/panel.js --test-coverage-include=chrome/background.js --test-coverage-include=firefox/background.js --test-coverage-lines=95 --test-coverage-functions=95 --test-coverage-branches=90",
+    "audit": "npm audit && npm audit signatures",
+    "lint:firefox": "npx --yes addons-linter@10.15.0 firefox",
+    "build": "powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1",
+    "package": "powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 -Package"
+  },
+  "engines": {
+    "node": ">=22.8"
+  },
+  "browserSupport": {
+    "policy": "At least the last 5 major versions of each browser, and the current Firefox ESR",
+    "checkedOn": "2026-11-13",
+    "chrome": {
+      "current": 158,
+      "minimum": 151
+    },
+    "firefox": {
+      "current": 160,
+      "esr": 153,
+      "minimum": 153
+    }
+  },
+  "vendored": {
+    "sheetjs": {
+      "version": "0.20.3",
+      "file": "shared/vendor/xlsx.mini.min.js",
+      "source": "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.mini.min.js",
+      "sha256": "0cb353f830d7288385492c83d277b058ddeac664ca51cf1393aa1fd3e2b70939",
+      "license": "Apache-2.0",
+      "licenseFile": "shared/vendor/xlsx.LICENSE.txt",
+      "advisories": "CVE-2023-30533 fixed in 0.19.3, CVE-2024-22363 fixed in 0.20.2; npm's xlsx package is unmaintained, so scanners that read npm data list every version as affected"
+    }
+  },
+  "devDependencies": {
+    "@mdn/browser-compat-data": "^8.1.9",
+    "jsdom": "^31.0.1"
+  }
+}
