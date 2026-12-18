@@ -100,12 +100,12 @@ for signing; it passes Mozilla's linter without errors or warnings.
 ## Browser support
 
 FinderWeb supports at least the last five major versions of each browser, plus the current
-Firefox ESR. Checked on 2026-11-13:
+Firefox ESR. Checked on 2026-12-18:
 
 | Browser | Current stable | Supported |
 |---|---|---|
-| Chrome | 158 | 151 and newer (`minimum_chrome_version` in the manifest) |
-| Firefox | 160 | 153 and newer, which includes the current ESR, 153 (`strict_min_version`) |
+| Chrome | 160 | 151 and newer (`minimum_chrome_version` in the manifest) |
+| Firefox | 162 | 153 and newer, which includes the current ESR, 153 (`strict_min_version`) |
 
 The test suite checks every extension API and manifest key the code uses against
 [MDN's browser compatibility data](https://github.com/mdn/browser-compat-data) at those

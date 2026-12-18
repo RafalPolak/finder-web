@@ -7,7 +7,7 @@
     "test": "node --test",
     "coverage": "node --test --experimental-test-coverage --test-coverage-include=shared/lib/*.js --test-coverage-include=shared/content.js --test-coverage-include=shared/panel/panel.js --test-coverage-include=chrome/background.js --test-coverage-include=firefox/background.js --test-coverage-lines=95 --test-coverage-functions=95 --test-coverage-branches=90",
     "audit": "npm audit && npm audit signatures",
-    "lint:firefox": "npx --yes addons-linter@10.15.0 firefox",
+    "lint:firefox": "npx --yes addons-linter@10.18.0 firefox",
     "build": "powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1",
     "package": "powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 -Package"
   },
@@ -16,13 +16,13 @@
   },
   "browserSupport": {
     "policy": "At least the last 5 major versions of each browser, and the current Firefox ESR",
-    "checkedOn": "2026-11-13",
+    "checkedOn": "2026-12-18",
     "chrome": {
-      "current": 158,
+      "current": 160,
       "minimum": 151
     },
     "firefox": {
-      "current": 160,
+      "current": 162,
       "esr": 153,
       "minimum": 153
     }
@@ -39,7 +39,7 @@
     }
   },
   "devDependencies": {
-    "@mdn/browser-compat-data": "^8.1.9",
-    "jsdom": "^31.0.1"
+    "@mdn/browser-compat-data": "^8.1.14",
+    "jsdom": "^31.3.0"
   }
 }
