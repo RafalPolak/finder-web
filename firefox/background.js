@@ -1,8 +1,13 @@
-// Makes clicking the toolbar icon toggle the sidebar directly. Firefox-only
-// file - Chrome uses chrome.sidePanel instead, wired up in
-// chrome/background.js. Firefox opens the sidebar_action's default_panel
-// automatically on click by default, but toggling explicitly also lets a
-// second click close it.
+// Firefox-only background script. Makes a click on the toolbar icon open the
+// sidebar, and a second click close it. Chrome uses its side panel instead,
+// see chrome/background.js.
+//
+// Firefox only allows toggle() while it is handling the click, so it must be
+// called directly in the listener, before anything asynchronous. A failure is
+// logged; the log is under about:debugging -> This Firefox -> FinderWeb ->
+// Inspect.
 browser.action.onClicked.addListener(function () {
-  browser.sidebarAction.toggle();
+  Promise.resolve(browser.sidebarAction.toggle()).catch(function (e) {
+    console.warn('[FinderWeb] background: The sidebar could not be toggled', e);
+  });
 });

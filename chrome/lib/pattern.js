@@ -45,6 +45,7 @@
     { label: 'Title only', pattern: '{title}' }
   ];
 
+  /** The parse result for an invalid pattern; `message` is shown to the user. */
   function fail(message) {
     return { ok: false, error: message };
   }
@@ -66,6 +67,7 @@
     var yearCount = 0;
     var hasWildcard = false;
 
+    /** Close the run of ordinary text collected so far. Pure punctuation only matters for the example. */
     function flushLiteral() {
       if (!literal) return;
       segments.push({ type: 'text', raw: literal });
@@ -116,15 +118,16 @@
     };
   }
 
+  /** Make a string match itself literally inside a RegExp. */
   function escapeRegExp(str) {
     return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
 
   /**
    * Compile a parsed pattern for one entry into a global RegExp over
-   * normalized text. Group 1 is the title, so callers can find where the
-   * title ends (the "d" flag provides group indices). When the entry has no
-   * year, {year} is simply left out.
+   * normalized text. When the entry has no year, {year} is simply left out.
+   * The pattern's words must be whole words of the page text, hence the
+   * lookarounds at both ends.
    */
   function buildExactRegex(parsed, normTitle, year) {
     var body = '';
@@ -139,7 +142,7 @@
         continue;
       }
       if (part.type === 'title') {
-        src = '(' + escapeRegExp(normTitle) + ')';
+        src = escapeRegExp(normTitle);
       } else if (part.type === 'year') {
         if (!year) continue;
         src = escapeRegExp(String(year));
@@ -154,7 +157,7 @@
       placed++;
     }
 
-    return new RegExp('(?<![a-z0-9])' + body + '(?![a-z0-9])', 'gd');
+    return new RegExp('(?<![a-z0-9])' + body + '(?![a-z0-9])', 'g');
   }
 
   /** Render the pattern with a sample title and year, e.g. "The Guardian (2006)". */

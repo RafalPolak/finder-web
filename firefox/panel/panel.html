@@ -1,4 +1,9 @@
 <!doctype html>
+<!--
+  Panel page: side panel in Chrome, sidebar in Firefox. panel.js finds the
+  elements by id, and the fw-group lists by the names of the match tiers.
+  No inline scripts: the extension content security policy forbids them.
+-->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -7,6 +12,7 @@
 </head>
 <body>
 
+<!-- Always visible: which list is loaded, and short notes -->
 <header class="fw-header">
   <div class="fw-title-row">
     <span class="fw-title">FinderWeb</span>
@@ -22,6 +28,7 @@
   <button class="fw-navbtn" data-view="settings" type="button">Settings</button>
 </nav>
 
+<!-- Shown while website access is missing -->
 <section id="permissionBanner" class="fw-banner" hidden>
   <p>FinderWeb needs permission to read the text of pages and to download your sheet.</p>
   <button id="grantPermBtn" type="button">Grant access to websites</button>
@@ -94,8 +101,10 @@
   <div id="settingsMessage" class="fw-message" role="status" hidden></div>
 </main>
 
+<!-- Order matters: each file attaches to FinderWeb.* and uses the ones before it -->
 <script src="../vendor/xlsx.mini.min.js"></script>
 <script src="../lib/compat.js"></script>
+<script src="../lib/log.js"></script>
 <script src="../lib/normalize.js"></script>
 <script src="../lib/parse.js"></script>
 <script src="../lib/pattern.js"></script>

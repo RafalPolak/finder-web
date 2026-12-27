@@ -29,6 +29,11 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  // Far longer than any real line. Some of the expressions below take time
+  // proportional to the square of the line length, so one runaway 50,000
+  // character spreadsheet cell would otherwise freeze the panel for seconds.
+  var MAX_LINE_LENGTH = 1000;
+
   // The first "(2006)" or "[2006]" in the line is the release year.
   var YEAR_RE = /[(\[]\s*((?:19|20)\d{2})\s*[)\]]/;
 
@@ -36,9 +41,12 @@
   var RESOLUTION_RE = /\b(?:2160p|1080p|1080i|720p|576p|480p|4k)\b/gi;
   var LANG_RE = /\b(?:pl|eng|napisy|lektor|dubbing|dubbed|subbed|multi)\b/gi;
   var DISC_RE = /\bcd[12]\b/gi;
+  // Notes in brackets: anywhere, and only at the end of the text.
   var PAREN_RE = /\([^)]*\)|\[[^\]]*\]/g;
   var TRAILING_NOTE_RE = /\s*(?:\([^)]*\)|\[[^\]]*\])\s*$/;
+  // Separators left over at either end once the parts around them are gone.
   var EDGE_SEPARATORS_RE = /^[\s\-–—:\/|,]+|[\s\-–—:\/|,]+$/g;
+  // Catalogue style: "Guardian, The".
   var TRAILING_ARTICLE_RE = /^(.*\S),\s*(the|a|an)$/i;
 
   /** Remove resolution, language and disc tags; collapse whitespace. */
@@ -90,10 +98,13 @@
     return stripNoise(str).replace(EDGE_SEPARATORS_RE, '').trim();
   }
 
-  /** Parse one line, or return null when no usable title remains. */
+  /**
+   * Parse one line, or return null when no usable title remains. Only the
+   * first MAX_LINE_LENGTH characters are read.
+   */
   function parseLine(raw, tab) {
     if (raw == null) return null;
-    var line = String(raw).replace(/\s+/g, ' ').trim();
+    var line = String(raw).replace(/\s+/g, ' ').trim().slice(0, MAX_LINE_LENGTH);
     if (!line) return null;
 
     var title;
@@ -133,6 +144,7 @@
   }
 
   return {
+    MAX_LINE_LENGTH: MAX_LINE_LENGTH,
     parseLine: parseLine,
     parseLines: parseLines,
     stripNoise: stripNoise,

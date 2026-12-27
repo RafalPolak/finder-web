@@ -1,3 +1,4 @@
+// Every flow of the panel, in jsdom with a fake extension API and timers the test controls.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -7,7 +8,7 @@ const { JSDOM } = require('jsdom');
 const env = require('./helpers/env.cjs');
 const panelModule = require('../shared/panel/panel.js');
 
-const { lib, NOW, flush, setupPanel, storedDataset, workbookBytes, fakeFetch, okResponse, createFakeApi } = env;
+const { lib, NOW, flush, setupPanel, storedDataset, workbookBytes, fakeFetch, okResponse, createFakeApi, createFakeConsole, createGate } = env;
 const SHEET_URL = 'https://docs.google.com/spreadsheets/d/1AbCDefGhiXyz/edit';
 const HOUR = 60 * 60 * 1000;
 
@@ -26,10 +27,12 @@ function withList(options = {}) {
   return ctx;
 }
 
+/** What was injected into pages, in order. */
 function executeCalls(api) {
   return api.calls.filter((c) => c[0] === 'executeScript').map((c) => c[1]);
 }
 
+/** Whether the panel shows an element. */
 function visible(el) {
   return !el.hidden;
 }
@@ -158,6 +161,7 @@ test('boot shows a generic message for errors without text', async () => {
 test('works without the windows API and when it fails', async () => {
   const a = setupPanel();
   delete a.api.windows;
+  delete a.api.runtime; // only used for the version in the log
   await a.panel.init();
   assert.equal(a.panel.state.windowId, null);
 
@@ -334,6 +338,51 @@ test('a single match is counted in the singular', async () => {
   assert.equal($('resultCounts').textContent, '1 match');
 });
 
+test('a page that was too long to read completely says so', async () => {
+  const { $, panel, api, log } = withList({ settings: { autoScan: false } });
+  await panel.init();
+  api.executeScriptImpl = async (d) => (d.files ? [{}] : [{ result: { blocks: [{ i: 0, text: 'Heat (1995)' }], title: 'Big', complete: false } }]);
+  await panel.handleScanClick();
+  assert.equal($('scanSource').textContent, 'Scanned: Big (very long page, only the first 1 text blocks)');
+  assert.ok(log.at('warn').some((l) => l.includes('The page is too long')));
+});
+
+/** Panel whose tab 1 answers only when the test opens the gate; every other tab answers at once. */
+async function withSlowTab(answer) {
+  const ctx = withList({ settings: { autoScan: false }, dataset: storedDataset(['The Guardian (2006)', 'Heat (1995)']) });
+  await ctx.panel.init();
+  const gate = createGate();
+  ctx.api.executeScriptImpl = async (d) => {
+    if (d.files) return [{}];
+    if (d.target.tabId !== 1) return [{ result: { blocks: [{ i: 0, text: 'Heat (1995)' }], title: 'Fast' } }];
+    await gate.wait;
+    return answer();
+  };
+  return { ...ctx, gate };
+}
+
+test('a slow scan of the previous tab does not replace the results of the current one', async () => {
+  const answers = [
+    () => [{ result: { blocks: [{ i: 0, text: 'The Guardian (2006)' }], title: 'Slow' } }],
+    () => { throw new Error('tab closed'); }
+  ];
+  for (const answer of answers) {
+    const { $, panel, api, gate, log } = await withSlowTab(answer);
+    api.tab = { id: 1 };
+    const slow = panel.runScan('test');
+    await flush();
+    api.tab = { id: 2 };
+    await panel.runScan('test');
+    gate.open();
+    await slow;
+    assert.equal($('scanSource').textContent, 'Scanned: Fast (1 text blocks)');
+    assert.equal($('listExact').querySelector('.fw-result-title').textContent, 'Heat');
+    assert.equal(visible($('resultsError')), false);
+    assert.equal(panel.state.lastScan.tabId, 2);
+    assert.ok(log.at('debug').some((l) => l.includes('Scan dropped')));
+  }
+});
+
 test('runScan without a list shows the hint', async () => {
   const { $, panel } = setupPanel();
   await panel.init();
@@ -436,6 +485,89 @@ test('loading a Google Sheet needs access to websites', async () => {
   assert.equal($('settingsMessage').textContent, 'FinderWeb needs access to websites to download the sheet.');
 });
 
+test('both download buttons are off while a download runs', async () => {
+  const gate = createGate();
+  const fetch = async () => { await gate.wait; return okResponse(workbookBytes({ M: [['Heat (1995)']] })); };
+  const { $, panel } = setupPanel({ fetch });
+  await panel.init();
+  $('sheetUrlInput').value = SHEET_URL;
+  const loading = panel.handleLoadSheet();
+  await flush();
+  assert.deepEqual([$('loadSheetBtn').disabled, $('reloadBtn').disabled], [true, true]);
+  gate.open();
+  await loading;
+  assert.deepEqual([$('loadSheetBtn').disabled, $('reloadBtn').disabled], [false, false]);
+});
+
+// ---------- a download that is overtaken ----------
+
+/** Panel that is refreshing an outdated sheet in the background; the download waits for the gate. */
+async function duringRefresh() {
+  const gate = createGate();
+  const fetch = async () => { await gate.wait; return okResponse(workbookBytes({ M: [['From The Sheet (1990)']] })); };
+  const dataset = storedDataset(['Old Title (1990)'], { source: 'sheet', sourceUrl: SHEET_URL, loadedAt: NOW - 48 * HOUR });
+  const ctx = withList({ dataset, fetch, settings: { autoScan: false } });
+  const started = ctx.panel.init();
+  await flush();
+  return { ...ctx, finishRefresh: async () => { gate.open(); await started; await flush(); } };
+}
+
+test('a list loaded during a background refresh is not overwritten by it', async () => {
+  const { $, panel, api, log, finishRefresh } = await duringRefresh();
+  $('manualListInput').value = 'Heat (1995)';
+  await panel.handleLoadManual();
+  await finishRefresh();
+  assert.deepEqual(api.store[lib.DATASET_KEY].entries.map((e) => e.title), ['Heat']);
+  assert.match($('statusLine').textContent, /^1 title from manual list/);
+  assert.equal(visible($('statusNote')), false, 'no "list was refreshed" note');
+  assert.ok(log.at('info').some((l) => l.includes('List dropped')));
+});
+
+test('a list cleared during a background refresh does not come back', async () => {
+  const { $, panel, api, finishRefresh } = await duringRefresh();
+  await panel.handleClearCache();
+  await finishRefresh();
+  assert.equal(api.store[lib.DATASET_KEY], undefined);
+  assert.equal($('statusLine').textContent, 'No list loaded yet.');
+});
+
+test('a list overtaken while it is being stored does not become the current one', async () => {
+  const { $, panel, api } = setupPanel();
+  await panel.init();
+  const gate = createGate();
+  const { set } = api.storage.local;
+  api.storage.local.set = async (value) => { await gate.wait; return set(value); };
+  $('manualListInput').value = 'Heat (1995)';
+  const first = panel.handleLoadManual();
+  $('manualListInput').value = 'Alien (1979)';
+  const second = panel.handleLoadManual();
+  gate.open();
+  await Promise.all([first, second]);
+  assert.deepEqual(panel.state.dataset.entries.map((e) => e.title), ['Alien']);
+  assert.deepEqual(api.store[lib.DATASET_KEY].entries.map((e) => e.title), ['Alien']);
+});
+
+test('loading a sheet and reloading it stay silent when a newer list replaced them', async () => {
+  for (const start of ['handleLoadSheet', 'handleReload']) {
+    const gate = createGate();
+    const fetch = async () => { await gate.wait; return okResponse(workbookBytes({ M: [['From The Sheet (1990)']] })); };
+    const dataset = storedDataset(['Old Title (1990)'], { source: 'sheet', sourceUrl: SHEET_URL });
+    const { $, panel, api } = withList({ dataset, fetch, settings: { autoScan: false } });
+    await panel.init();
+    $('sheetUrlInput').value = SHEET_URL + '#other';
+    const download = panel[start]();
+    await flush();
+    $('manualListInput').value = 'Heat (1995)';
+    await panel.handleLoadManual();
+    gate.open();
+    await download;
+    assert.equal($('settingsMessage').textContent, 'Loaded 1 title from the manual list.', start);
+    assert.equal(visible($('statusNote')), false, start);
+    assert.equal(api.store[lib.SETTINGS_KEY].sheetUrl, undefined, 'the link of a dropped sheet is not remembered');
+    assert.deepEqual(api.store[lib.DATASET_KEY].entries.map((e) => e.title), ['Heat'], start);
+  }
+});
+
 // ---------- reload ----------
 
 test('Reload explains when there is nothing to download', async () => {
@@ -498,7 +630,51 @@ test('Clear cached list forgets the list and the last scan', async () => {
   assert.equal(panel.state.lastScan, null);
 });
 
+test('a list that cannot be cleared is reported and stays', async () => {
+  const { $, panel, api, log } = withList({ settings: { autoScan: false } });
+  await panel.init();
+  api.storage.local.remove = async () => { throw new Error('storage is broken'); };
+  await panel.handleClearCache();
+  assert.equal($('settingsMessage').textContent, 'Could not clear the list: storage is broken');
+  assert.match($('statusLine').textContent, /^2 titles/);
+  assert.equal(log.at('error').length, 1);
+});
+
 // ---------- matching settings ----------
+
+test('settings changed at the same moment are all kept', async () => {
+  const { panel, api } = setupPanel();
+  await panel.init();
+  await Promise.all([panel.applyTtl('48'), panel.applyThreshold('0.9'), panel.applyPattern('{title}')]);
+  const { cacheTtlHours, fuzzyThreshold, exactPattern } = api.store[lib.SETTINGS_KEY];
+  assert.deepEqual([cacheTtlHours, fuzzyThreshold, exactPattern], [48, 0.9, '{title}']);
+});
+
+test('a setting that cannot be saved is reported, and the next one still works', async () => {
+  const { $, panel, api, window, document, log } = setupPanel();
+  await panel.init();
+  const { set } = api.storage.local;
+  const change = (id) => $(id).dispatchEvent(new window.Event('change'));
+  const controls = {
+    pattern: () => change('patternInput'),
+    preset: () => document.querySelector('.fw-chip').click(),
+    threshold: () => change('thresholdInput'),
+    hours: () => change('ttlInput'),
+    autoScan: () => change('autoScanToggle')
+  };
+  for (const [name, use] of Object.entries(controls)) {
+    $('statusNote').textContent = '';
+    api.storage.local.set = async () => { throw new Error('quota exceeded'); };
+    use();
+    await flush();
+    assert.equal($('statusNote').textContent, 'Could not apply the setting: quota exceeded', name);
+  }
+  assert.equal(log.at('error').length, 5);
+
+  api.storage.local.set = set;
+  await panel.applyTtl('48');
+  assert.equal(api.store[lib.SETTINGS_KEY].cacheTtlHours, 48);
+});
 
 test('the pattern preview shows an example from the list, or the error', async () => {
   const { $, panel } = withList({ settings: { autoScan: false } });
@@ -655,6 +831,77 @@ test('with an unknown window every window counts', async () => {
   assert.equal(timers.size, 1);
 });
 
+// ---------- the execution log ----------
+
+/** Log lines without the durations. */
+function steps(log, level) {
+  return log.at(level).map((l) => l.replace('[FinderWeb] ', '').replace(/ ms=\d+/, ''));
+}
+
+test('the log tells what happened, step by step', async () => {
+  const { panel, log } = withList();
+  await panel.init();
+  assert.deepEqual(steps(log, 'info'), [
+    'panel: Panel starting version=9.9.9',
+    'panel: Settings and list loaded titles=2 source=manual autoScan=true fuzzy=0.8 cacheHours=24',
+    'panel: Scan started scan=1 trigger=start-up',
+    'panel: Page read scan=1 tab=7 blocks=3',
+    'panel: List prepared for matching titles=2 unmatchable=0 pattern="{title} ({year})"',
+    'panel: Page matched blocks=3 exact=1 partial=0 fuzzy=1'
+  ]);
+  assert.deepEqual([...log.at('warn'), ...log.at('error')], []);
+});
+
+test('the log names what started a scan', async () => {
+  const { $, panel, api, log, timers } = withList({ settings: { autoScan: true } });
+  await panel.init();
+  $('scanBtn').click();
+  await flush();
+  api.listeners.activated.forEach((fn) => fn({ tabId: 7, windowId: 1 }));
+  timers.runAll();
+  await flush();
+  api.listeners.updated.forEach((fn) => fn(7, { status: 'complete' }, { active: true, windowId: 1 }));
+  timers.runAll();
+  await flush();
+  const triggers = steps(log, 'info').filter((l) => l.includes('Scan started')).map((l) => l.split('trigger=')[1]);
+  assert.deepEqual(triggers, ['start-up', 'button', '"tab switch"', '"page load"']);
+});
+
+test('the log keeps the real reason when the panel shows a general message', async () => {
+  const { $, panel, api, log } = withList({ settings: { autoScan: false } });
+  await panel.init();
+  api.executeScriptImpl = async () => { throw new Error('Cannot access a chrome:// page'); };
+  await panel.handleScanClick();
+  assert.match($('resultsError').textContent, /Can't read this page/);
+  assert.deepEqual(steps(log, 'warn'), ['panel: The browser refused to read the page tab=7 error="Cannot access a chrome:// page"']);
+  assert.equal(log.at('error').length, 1);
+});
+
+test('the log never contains the sheet link, titles, or the page address and title', async () => {
+  const id = '1SecretSheetId0123456789';
+  const url = `https://docs.google.com/spreadsheets/d/${id}/edit`;
+  const bytes = workbookBytes({ PrivateTab: [['The Guardian', 2006, 'Patrol'], ['American History X (1998)']] });
+  const { $, panel, log } = setupPanel({
+    fetch: fakeFetch(okResponse(bytes)),
+    apiOptions: { pageBlocks: PAGE, tab: { id: 7, url: 'https://private.example/page', title: 'Private page', windowId: 1, active: true } }
+  });
+  await panel.init();
+  $('sheetUrlInput').value = url;
+  await panel.handleLoadSheet();
+  await panel.handleScanClick();
+  await panel.revealBlock(0);
+  await panel.handleReload();
+  await panel.applyThreshold('0.9');
+  await panel.handleClearCache();
+
+  assert.equal($('settingsMessage').textContent, 'Cached list cleared.');
+  assert.ok(log.lines.length > 15);
+  const all = log.lines.join('\n');
+  for (const secret of [id, 'docs.google.com', 'Guardian', 'American', 'Patrol', 'PrivateTab', 'private.example', 'Private page']) {
+    assert.ok(!all.includes(secret), `the log contains "${secret}"`);
+  }
+});
+
 // ---------- page glue ----------
 
 test('the injected helpers call the page API', (t) => {
@@ -665,6 +912,7 @@ test('the injected helpers call the page API', (t) => {
   assert.deepEqual(panelModule.HOST_PERMISSION, { origins: ['<all_urls>'] });
 });
 
+/** A window like the panel page's, with everything autoBoot() takes from it. */
 async function fakeWindow(readyState, withFetch = true) {
   const dom = new JSDOM(env.PANEL_HTML);
   // jsdom fires its own DOMContentLoaded/load shortly after parsing; let that pass first.
@@ -674,6 +922,7 @@ async function fakeWindow(readyState, withFetch = true) {
     document: dom.window.document,
     FinderWeb: { ...lib, api: createFakeApi() },
     XLSX: env.XLSX,
+    console: createFakeConsole(),
     fetch: withFetch ? async () => okResponse(new ArrayBuffer(0)) : undefined,
     dom
   };
@@ -685,6 +934,7 @@ test('autoBoot starts at once when the page is ready', async () => {
   await flush();
   assert.equal(win.document.getElementById('statusLine').textContent, 'No list loaded yet.');
   assert.equal(win.document.querySelectorAll('.fw-chip').length, 3);
+  assert.equal(win.console.at('info')[0], '[FinderWeb] panel: Panel starting version=9.9.9');
 });
 
 test('autoBoot waits for DOMContentLoaded while the page is loading', async () => {

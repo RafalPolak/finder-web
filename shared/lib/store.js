@@ -40,6 +40,7 @@
     autoScan: true
   };
 
+  /** Copy the own properties of `source` onto `target`, and return it. */
   function copy(target, source) {
     for (var k in source) {
       if (Object.prototype.hasOwnProperty.call(source, k)) target[k] = source[k];
@@ -47,6 +48,7 @@
     return target;
   }
 
+  /** A dataset in the current format; see the shape at the top of this file. */
   function makeDataset(entries, meta) {
     return { version: DATASET_VERSION, entries: entries, meta: meta };
   }
@@ -64,28 +66,38 @@
     return { dataset: makeDataset(entries, dataset.meta || {}), upgraded: true };
   }
 
+  /** The cached dataset, or null when nothing is stored. */
   function getDataset(api) {
     return api.storage.local.get(DATASET_KEY).then(function (res) {
       return res && res[DATASET_KEY] ? res[DATASET_KEY] : null;
     });
   }
 
+  /** Replace the cached dataset. Rejects when the browser refuses (for example, no space left). */
   function setDataset(api, dataset) {
     var payload = {};
     payload[DATASET_KEY] = dataset;
     return api.storage.local.set(payload);
   }
 
+  /** Forget the cached dataset; the settings stay. */
   function clearDataset(api) {
     return api.storage.local.remove(DATASET_KEY);
   }
 
+  /** The stored settings, with defaults for everything the user never changed. */
   function getSettings(api) {
     return api.storage.local.get(SETTINGS_KEY).then(function (res) {
       return copy(copy({}, DEFAULT_SETTINGS), (res && res[SETTINGS_KEY]) || {});
     });
   }
 
+  /**
+   * Merge `partialSettings` into the stored settings and resolve with the
+   * result. This reads and then writes, so overlapping calls would undo each
+   * other: callers must wait for one to finish before the next (the panel
+   * queues them in saveSettings).
+   */
   function setSettings(api, partialSettings) {
     return getSettings(api).then(function (current) {
       var next = copy(copy({}, current), partialSettings);

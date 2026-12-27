@@ -2,6 +2,7 @@
 module.exports = Object.assign(
   {},
   require('../../shared/lib/compat.js'),
+  require('../../shared/lib/log.js'),
   require('../../shared/lib/normalize.js'),
   require('../../shared/lib/parse.js'),
   require('../../shared/lib/pattern.js'),

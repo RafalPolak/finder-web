@@ -1,6 +1,6 @@
 // Checks on the two extension folders as a whole: manifests, the browser support
-// policy (backed by MDN's browser-compat-data), security rules, the vendored
-// SheetJS file, and that the copies of shared/ inside chrome/ and firefox/ are
+// policy (backed by MDN's browser-compat-data), security rules, no secrets in the
+// repository, the vendored SheetJS file, and that the copies of shared/ inside chrome/ and firefox/ are
 // up to date.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,10 +20,12 @@ const manifests = {
   firefox: JSON.parse(readFileSync(join(ROOT, 'firefox', 'manifest.json'), 'utf8'))
 };
 
+/** Text of a file, by its path from the repository root. */
 function read(rel) {
   return readFileSync(join(ROOT, rel), 'utf8');
 }
 
+/** Entry of MDN's compatibility data by its dotted path. */
 function bcdNode(path) {
   return path.split('.').reduce((node, key) => (node ? node[key] : undefined), bcd);
 }
@@ -41,6 +43,7 @@ function addedIn(path, browser) {
   return parseFloat(String(version).replace('≤', ''));
 }
 
+/** Fail unless the feature works in the oldest version of `browser` we support. */
 function assertSupported(path, browser) {
   const version = addedIn(path, browser);
   const minimum = support[browser].minimum;
@@ -48,10 +51,11 @@ function assertSupported(path, browser) {
     `${path} needs ${browser} ${version === null ? '(unsupported)' : version}, but we support ${browser} ${minimum}+`);
 }
 
-function filesUnder(dir) {
-  return readdirSync(dir).flatMap((name) => {
+/** Every file below a directory, except in directories named in `skip`. */
+function filesUnder(dir, skip = []) {
+  return readdirSync(dir).filter((name) => !skip.includes(name)).flatMap((name) => {
     const full = join(dir, name);
-    return statSync(full).isDirectory() ? filesUnder(full) : [full];
+    return statSync(full).isDirectory() ? filesUnder(full, skip) : [full];
   });
 }
 
@@ -107,7 +111,6 @@ test('the manifest keys are supported at the minimum versions', () => {
 test('the JavaScript features the matcher relies on are supported', () => {
   for (const feature of [
     'javascript.regular_expressions.lookbehind_assertion',
-    'javascript.builtins.RegExp.hasIndices',
     'javascript.builtins.String.normalize',
     'javascript.builtins.globalThis'
   ]) {
@@ -115,7 +118,7 @@ test('the JavaScript features the matcher relies on are supported', () => {
     assertSupported(feature, 'firefox');
   }
   // The runtime uses them as well, so a typo here would also fail the matcher tests.
-  assert.ok(new RegExp('(?<![a-z])x', 'd'));
+  assert.ok(new RegExp('(?<![a-z])x'));
 });
 
 // ---------- manifests ----------
@@ -180,6 +183,7 @@ test('panel.html loads every script that exists, in dependency order', () => {
   assert.deepEqual(scripts, [
     '../vendor/xlsx.mini.min.js',
     '../lib/compat.js',
+    '../lib/log.js',
     '../lib/normalize.js',
     '../lib/parse.js',
     '../lib/pattern.js',
@@ -208,6 +212,52 @@ test('our code never builds HTML from strings or evaluates code', () => {
   for (const file of OWN_CODE) {
     assert.doesNotMatch(read(file), forbidden, file);
   }
+});
+
+test('our code logs only through log.js, which says what must stay out of the log', () => {
+  // The background scripts are too small to load a library, and log only failures.
+  const allowed = ['shared/lib/log.js', 'chrome/background.js', 'firefox/background.js'];
+  for (const file of OWN_CODE.filter((f) => !allowed.includes(f))) {
+    assert.doesNotMatch(read(file), /\bconsole\s*\.\s*[a-z]/, file);
+  }
+});
+
+const SECRETS = {
+  'private key': /-----BEGIN [A-Z ]*PRIVATE KEY/,
+  'AWS key': /\bAKIA[0-9A-Z]{16}\b/,
+  'Google API key': /\bAIza[0-9A-Za-z_-]{35}/,
+  'GitHub token': /\b(?:gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{20})/,
+  'npm token': /\bnpm_[A-Za-z0-9]{36}/,
+  'password or key in quotes': /(?:password|passwd|secret|api[_-]?key|access[_-]?token)["']?\s*[:=]\s*["'][^"'\s]{6,}["']/i,
+  // Whoever has the link of a shared sheet can read it. Real IDs have about 44 characters; examples are shorter.
+  'link to a real Google Sheet': /\/spreadsheets\/(?:u\/\d+\/)?d\/[A-Za-z0-9_-]{35}/
+};
+
+test('there are no passwords, keys or private links in the repository', () => {
+  const skip = ['node_modules', 'dist', 'coverage', 'vendor', '.git', '.idea', '.vscode', '.claude'];
+  const files = filesUnder(ROOT, skip).filter((f) => !f.endsWith('.png'));
+  assert.ok(files.length > 40);
+  for (const file of files) {
+    const text = readFileSync(file, 'utf8');
+    for (const [kind, pattern] of Object.entries(SECRETS)) {
+      assert.doesNotMatch(text, pattern, `${relative(ROOT, file)} contains a ${kind}`);
+    }
+  }
+});
+
+test('the check for secrets recognises them', () => {
+  // Put together here, so that this file does not contain anything that looks like one.
+  const samples = {
+    'private key': ['-----BEGIN RSA', 'PRIVATE KEY-----'].join(' '),
+    'AWS key': 'AKIA' + 'A'.repeat(16),
+    'Google API key': 'AIza' + 'a'.repeat(35),
+    'GitHub token': 'ghp_' + 'a'.repeat(36),
+    'npm token': 'npm_' + 'a'.repeat(36),
+    'password or key in quotes': ['password', '"hunter22"'].join(' = '),
+    'link to a real Google Sheet': 'https://docs.google.com/spreadsheets/d/' + 'a'.repeat(44) + '/edit'
+  };
+  assert.deepEqual(Object.keys(samples), Object.keys(SECRETS));
+  for (const [kind, sample] of Object.entries(samples)) assert.match(sample, SECRETS[kind], kind);
 });
 
 test('the vendored SheetJS file is the official build recorded in package.json', () => {

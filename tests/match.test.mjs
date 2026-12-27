@@ -1,3 +1,4 @@
+// The matcher: every rule of the three tiers, choosing the best place, and the text helpers.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -6,11 +7,13 @@ const require = createRequire(import.meta.url);
 const { parseLines } = require('../shared/lib/parse.js');
 const m = require('../shared/lib/match.js');
 
+/** Match list lines against page texts, each text being one block. */
 function match(lines, texts, options = {}) {
   const compiled = m.compileDataset(parseLines(lines, options.tab || 'Movies'), { pattern: options.pattern });
   return m.matchBlocks(compiled, texts.map((text, i) => ({ i, text })), { fuzzyThreshold: options.threshold });
 }
 
+/** A result's snippet with the highlighted part in square brackets. */
 function highlighted(r) {
   return r.snippet.before + '[' + r.snippet.match + ']' + r.snippet.after;
 }
@@ -193,6 +196,12 @@ test('titles without letters or digits are ignored', () => {
   assert.deepEqual(m.matchBlocks(compiled, [{ i: 0, text: '--- 2001' }]), []);
 });
 
+test('titles that can never be found are counted, for the log', () => {
+  const lines = ['The Guardian (2006)', 'Heat', 'Сталкер (1979)', 'Up (2009)'];
+  // "Heat" is too short without a year, and "Сталкер" has no Latin letters.
+  assert.equal(m.compileDataset(parseLines(lines)).unmatchable, 2);
+});
+
 // ---------- patterns without a year ----------
 
 test('a pattern without {year} matches the title anywhere and ignores years', () => {
@@ -301,12 +310,12 @@ test('matchBlocks works without options', () => {
   assert.equal(m.matchBlocks(compiled, [{ i: 0, text: 'The Guardian (2006)' }]).length, 1);
 });
 
-test('indexOfWord and hasWord only match whole words', () => {
+test('indexOfWord only matches whole words', () => {
   assert.equal(m.indexOfWord('cars 2006', 'cars'), 0);
   assert.equal(m.indexOfWord('cars2 2006 cars', 'cars'), 11);
   assert.equal(m.indexOfWord('cars', ''), -1);
-  assert.equal(m.hasWord('the piety of pie', 'pie'), true);
-  assert.equal(m.hasWord('piety', 'pie'), false);
+  assert.equal(m.indexOfWord('the piety of pie', 'pie'), 13);
+  assert.equal(m.indexOfWord('piety', 'pie'), -1);
 });
 
 test('levenshtein stops early once the limit is exceeded', () => {

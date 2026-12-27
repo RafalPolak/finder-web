@@ -50,8 +50,11 @@
 
   var YEAR_TOKEN_RE = /^(?:19|20)\d{2}$/;
 
+  // Results of foldChar. Pages repeat the same few hundred characters, and
+  // there are at most 65,536 keys, so it never needs emptying.
   var foldCache = new Map();
 
+  /** Own-property check, safe for keys such as "constructor". */
   function hasOwn(obj, key) {
     return Object.prototype.hasOwnProperty.call(obj, key);
   }
@@ -75,6 +78,11 @@
     return out;
   }
 
+  /**
+   * Letters and digits that count for matching. Only a-z and 0-9 are left
+   * after folding, so letters of other scripts (Cyrillic, Greek, Japanese)
+   * act as separators and titles written in them cannot be matched.
+   */
   function isAlnum(c) {
     return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
   }

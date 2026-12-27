@@ -14,6 +14,7 @@ the browser's extension storage.
 
 ## Contents
 
+- [What changed since 1.1.1](#what-changed-since-111)
 - [What changed in 1.1.1](#what-changed-in-111)
 - [What changed in 1.1](#what-changed-in-11)
 - [Install in Chrome](#install-in-chrome)
@@ -29,9 +30,39 @@ the browser's extension storage.
 - [Settings reference](#settings-reference)
 - [Privacy and permissions](#privacy-and-permissions)
 - [Security](#security)
+- [Logs and troubleshooting](#logs-and-troubleshooting)
 - [Development](#development)
 - [Keeping it up to date](#keeping-it-up-to-date)
 - [Known limitations](#known-limitations)
+- [License](#license)
+
+## What changed since 1.1.1
+
+Not released yet; the version number in the manifests is still 1.1.1.
+
+**Titles that were missed on a page are now found:**
+
+- Titles far into a long paragraph or a list written with line breaks. Only the first 300
+  characters of a text block were read.
+- Titles in rows whose HTML is deeply indented, where the indentation used up those 300
+  characters.
+- Text directly in the page body, in preformatted text (such as a plain `.txt` file) and in quotes.
+
+**Other fixes:**
+
+- A sheet refresh running in the background no longer overwrites a list you load meanwhile, or
+  brings back one you clear.
+- Switching tabs quickly no longer shows the results of the previous tab.
+- Text hidden by the page's CSS no longer causes matches.
+- Clicking a result twice no longer leaves the orange outline on the page.
+- Two settings changed at the same moment are both saved, and a setting or list that cannot be
+  saved is reported.
+- Sheet links copied while signed in to several Google accounts (`/spreadsheets/u/1/d/…`) work,
+  and "Publish to web" links get an explanation instead of an HTTP error.
+- An extremely long cell no longer freezes the panel.
+
+**New:** the panel writes an [execution log](#logs-and-troubleshooting) to the browser's developer
+console.
 
 ## What changed in 1.1.1
 
@@ -134,10 +165,14 @@ shows a **Grant access to websites** button.
    ```
 3. In the panel open **Settings**, paste it into **Sheet link** and click **Load from Sheet**.
 
+Links with an account number (`/spreadsheets/u/1/d/…`) work too. A **Publish to web** link
+(`/spreadsheets/d/e/…`) does not: copy the address of the sheet itself.
+
 Every tab is read. The header shows how many titles came from each tab. Each row is one
-title; empty rows are skipped. Cells of a row are joined with spaces, and a cell that holds
-only a year becomes `(year)`, so a sheet with columns `The Guardian | 2006 | Patrol` reads as
-`The Guardian (2006) Patrol`.
+title; empty rows are skipped. Cells of a row are joined with spaces, and the first cell after
+the title that holds only a year becomes `(year)`, so a sheet with columns
+`The Guardian | 2006 | Patrol` reads as `The Guardian (2006) Patrol`. The title has to be the
+first column.
 
 If the sheet is not shared, Google returns a sign-in page instead of the file. FinderWeb
 detects that and tells you to share the sheet.
@@ -170,9 +205,11 @@ A line is read as `<English title> (<year>) <anything else>`:
 
 - The first year in `( )` or `[ ]` is the year. Only years 1900–2099 count.
 - Everything after the year is display-only: translated title, quality tags, notes.
-- Without a year, the whole line is the title once tags (`480p`, `720p`, `1080p`, `2160p`,
-  `4K`, `PL`, `ENG`, `napisy`, `lektor`, `dubbing`, `multi`, `CD1`, `CD2`) and trailing notes
-  in brackets are removed.
+- Without a year, the whole line is the title.
+- Tags and trailing notes in brackets are removed from the title, with or without a year. Tags
+  are `480p`, `576p`, `720p`, `1080p`, `1080i`, `2160p`, `4K`, `PL`, `ENG`, `napisy`, `lektor`,
+  `dubbing`, `dubbed`, `subbed`, `multi`, `CD1` and `CD2`.
+- Only the first 1,000 characters of a line are read.
 
 ## Using the panel
 
@@ -184,7 +221,8 @@ A line is read as `<English title> (<year>) <anything else>`:
   result to see the full line from your list.
 - Click a result, or press Enter or Space on it, to scroll the page to that text and flash an
   outline around it.
-- The line under the scan button says which page and how many text blocks were scanned.
+- The line under the scan button says which page and how many text blocks were scanned, and
+  when a page was too long to read completely.
 - Changing the pattern or the fuzzy similarity re-matches the last scan immediately.
 
 ## How matching works
@@ -255,6 +293,8 @@ common patterns. Use `{title}` for sites that do not show years.
   the background when the panel opens.
 - **Reload** downloads the sheet now. A pasted list cannot be downloaded again.
 - If a download fails, the cached list stays in use and a note says why.
+- The newest change wins: loading or clearing a list while a download is still running drops
+  that download.
 - **Clear cached list** in Settings removes the stored list.
 
 ## Settings reference
@@ -277,12 +317,15 @@ common patterns. Use `{title}` for sites that do not show years.
 | `scripting` | Run the text reader in the current tab when you scan |
 | `sidePanel` (Chrome only) | Show the panel next to the page |
 
-- Nothing is sent anywhere; matching happens on your device. The only request goes to
-  `docs.google.com` for your sheet, without your cookies.
+- Nothing is sent anywhere; matching happens on your device. The only request is the download
+  of your sheet from `docs.google.com`, without your cookies. Google redirects it to a one-time
+  address on `googleusercontent.com`, where the file itself comes from.
 - No analytics, telemetry or other services. The Firefox manifest declares that no data is
   collected.
 - Pages are only read when you scan, or when auto-scan is on and the panel is open. Nothing
   runs on pages in the background.
+- The [log](#logs-and-troubleshooting) stays in the browser's developer console. It is not stored
+  or sent.
 
 ## Security
 
@@ -296,12 +339,57 @@ common patterns. Use `{title}` for sites that do not show years.
   messages to the extension.
 - **Least privilege.** Website access is optional and requested at runtime; the extension asks
   for no other sensitive permission.
+- **No secrets.** The extension needs no password, key or account, and the repository contains
+  none; a test searches every file for keys, tokens, passwords and links to real sheets.
+- **The sheet link is treated as private**, because anyone who has it can read the sheet. It is
+  only used for the download from Google and never written to the log.
 - **SheetJS.** The bundled `xlsx.mini.min.js` is version 0.20.3 from the official SheetJS
   CDN, byte for byte (SHA-256 recorded in `package.json` and checked by a test). Known SheetJS
   vulnerabilities were fixed in 0.19.3 (CVE-2023-30533, prototype pollution) and 0.20.2
   (CVE-2024-22363, ReDoS). Vulnerability scanners that read npm data may still list 0.20.3
   as affected: the npm package `xlsx` is no longer maintained, so the npm records carry no fixed
   version. That warning does not apply to this file.
+
+## Logs and troubleshooting
+
+The panel writes a line for every important step to the browser's developer console:
+
+```
+[FinderWeb] panel: Panel starting version=1.1.1
+[FinderWeb] panel: Settings and list loaded titles=2140 source=sheet autoScan=true fuzzy=0.8 cacheHours=24
+[FinderWeb] panel: Scan started scan=1 trigger=start-up
+[FinderWeb] panel: Page read scan=1 tab=7 elements=1830 blocks=412 ms=21
+[FinderWeb] panel: List prepared for matching titles=2140 unmatchable=3 pattern="{title} ({year})" ms=19
+[FinderWeb] panel: Page matched blocks=412 exact=5 partial=1 fuzzy=0 ms=64
+```
+
+To see it:
+
+- **Chrome:** right-click inside the panel → **Inspect** → **Console**.
+- **Firefox:** open `about:debugging#/runtime/this-firefox`, click **Inspect** next to FinderWeb,
+  then **Console**.
+
+The console only shows what happened while it was open, or since the panel was opened. Failures of
+the toolbar button are logged by the background script: in Chrome under `chrome://extensions` →
+FinderWeb → **service worker**, in Firefox in the same console as the panel.
+
+| Level | Used for |
+|---|---|
+| Debug (Chrome: *Verbose*, hidden by default) | Permission checks, scans dropped for a newer one, matches shown on the page |
+| Info | Start-up, scans, downloads, lists and settings stored, with counts and durations |
+| Warning | Something was refused or left out: no access, a page the browser protects, a page too long to read completely |
+| Error | An operation failed, with the original error |
+
+The log leaves out your titles, the sheet link (only the first four characters of the
+spreadsheet ID are shown) and the address and title of the page. Error texts come from the
+browser and are logged as they are, so read a log before you share it.
+
+| Problem | Look for |
+|---|---|
+| A title is not found | `unmatchable` counts titles that can never match: very short ones without a year, and titles without Latin letters or digits. `blocks` shows whether the page text was read at all. |
+| "Can't read this page" | The warning just before it has the browser's own reason |
+| The sheet does not load | `Google answered` shows the HTTP status and file type; `text/html` means a sign-in page, so the sheet is not shared |
+| Slow scans | `ms` of `Page read` and of `Page matched` tell which half takes the time |
 
 ## Development
 
@@ -310,6 +398,7 @@ finderWeb/
 ├── shared/                  # code shared by both browsers (edit here)
 │   ├── lib/
 │   │   ├── compat.js        # picks the chrome or browser API
+│   │   ├── log.js           # the execution log, and what must stay out of it
 │   │   ├── normalize.js     # text normalization, with a map back to the original text
 │   │   ├── parse.js         # list line -> {title, year, altTitle}
 │   │   ├── pattern.js       # the exact match pattern
@@ -343,8 +432,12 @@ installing or submitting to the stores:
 .\build.ps1 -Package
 ```
 
-Tests need Node 22.8 or newer (use the current LTS release). Install the test tools once, then
-run the tests:
+Logging goes through `createLogger` in `log.js`: one line per step, with counts and IDs as
+details, never titles, links or page addresses. The code injected into pages does not log, because
+its output would end up in the page's console; it returns numbers that the panel logs.
+
+Tests need Node 22.22.2, 24.15, 26 or newer (use the current LTS release); jsdom, which simulates
+the browser page, requires it. Install the test tools once, then run the tests:
 
 ```bash
 npm install
@@ -359,7 +452,7 @@ npm run coverage
 ```
 
 `npm run coverage` fails below 95% of lines, 95% of functions or 90% of branches. Currently:
-100% of lines, 100% of functions and 98.0% of branches, 196 tests.
+100% of lines, 100% of functions and 97.9% of branches, 241 tests.
 
 What the tests cover:
 
@@ -367,11 +460,12 @@ What the tests cover:
 |---|---|
 | `normalize`, `parse`, `pattern`, `match` | Text handling, line reading, patterns, every matching rule, including the `PAW Patrol` case |
 | `store`, `sheets`, `compat` | Storage and upgrade of 1.0 lists, sheet download with real `.xlsx` files, API selection |
+| `log` | Format and levels of the execution log |
 | `content` | Text extraction and highlighting in a simulated page (jsdom) |
-| `panel` | Every panel flow in jsdom with a fake extension API |
+| `panel` | Every panel flow in jsdom with a fake extension API, including overlapping scans and downloads, and what the log says and leaves out |
 | `page-load` | `panel.html` from `shared/`, `chrome/` and `firefox/` loaded like a browser does |
 | `background` | Toolbar button behaviour in both browsers |
-| `extension` | Manifests, permissions, browser support against MDN data, security rules, the SheetJS checksum, built copies up to date |
+| `extension` | Manifests, permissions, browser support against MDN data, security rules, no secrets in the repository, the SheetJS checksum, built copies up to date |
 | `testpage` | `tests/testpage/movies.html` gives exactly the results each of its rows describes |
 
 Other checks:
@@ -461,6 +555,16 @@ LTS release so it has the latest security fixes.
   they are fine.
 - Fuzzy matching can confuse films whose titles differ by a letter and share a year
   (`Bad Girls` and `Bar Girls`, both 1994). They are shown as Fuzzy, with the page text.
-- Text inside frames and text that a page loads after the scan is not seen. Scan again once
-  the page has finished loading.
+- Text inside frames or shadow DOM (used by some web components) and text that a page loads
+  after the scan is not seen. Scan again once the page has finished loading.
+- At most 5,000 text blocks of a page are read. The panel says so when a page has more.
+- Only Latin letters and digits are compared, so titles in other scripts (Cyrillic, Greek,
+  Japanese) are not matched.
+- In a sheet, a year column before the title column is not recognised.
+- Tag words are removed from titles as well: `Multi-Facial (1995)` is matched as `Facial`.
 - Anyone with the sheet link can read the sheet. If that is a problem, paste the list instead.
+
+## License
+
+FinderWeb is released under the [MIT License](LICENSE). The bundled SheetJS library is licensed
+under the Apache License 2.0 (`vendor/xlsx.LICENSE.txt`).

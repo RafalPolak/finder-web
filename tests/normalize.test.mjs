@@ -1,3 +1,4 @@
+// Text normalization, and the map from normalized text back to the original.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -45,6 +46,15 @@ test('normalizeText returns an empty string for empty, null and punctuation-only
   assert.equal(normalizeText(undefined), '');
   assert.equal(normalizeText(' -- () '), '');
   assert.equal(normalizeText(2006), '2006');
+});
+
+test('letters of other scripts act as separators', () => {
+  assert.equal(normalizeText('Сталкер'), '');
+  assert.equal(normalizeText('Сталкер Stalker 1979'), 'stalker 1979');
+});
+
+test('accents written as separate combining characters are folded too', () => {
+  assert.equal(normalizeText('Ame\u0301lie'), 'amelie');
 });
 
 test('normalizeWithMap maps every normalized character back to its source character', () => {

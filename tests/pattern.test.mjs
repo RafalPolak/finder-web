@@ -1,3 +1,4 @@
+// The exact match pattern: syntax, errors, what it matches, and the example shown in Settings.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -7,6 +8,7 @@ const { normalizeText } = require('../shared/lib/normalize.js');
 const { DEFAULT_PATTERN, MAX_GAP_WORDS, PATTERN_PRESETS, parsePattern, buildExactRegex, patternExample } =
   require('../shared/lib/pattern.js');
 
+/** The RegExp match of a pattern for one title and year in a page text, or null. */
 function matches(pattern, title, year, pageText) {
   const parsed = parsePattern(pattern);
   assert.ok(parsed.ok, parsed.error);
@@ -36,9 +38,16 @@ test('the default pattern rejects other films, other years and partial words', (
   assert.equal(matches(DEFAULT_PATTERN, 'The Guardian', '2006', 'The Guardian online'), null);
 });
 
-test('group 1 holds the title position', () => {
+test('the match covers the title and its year, for the highlight', () => {
   const m = matches(DEFAULT_PATTERN, 'The Guardian', '2006', 'Patrol / The Guardian (2006)');
-  assert.deepEqual(m.indices[1], [7, 19]);
+  assert.equal(m[0], 'the guardian 2006');
+  assert.equal(m.index, 7);
+});
+
+test('title characters with a meaning in regular expressions are taken literally', () => {
+  // Normalization removes them today; the pattern must not depend on that.
+  const re = buildExactRegex(parsePattern('{title}'), 'a.c', null);
+  assert.equal(re.test('abc'), false);
 });
 
 test('without a year on the entry, {year} is left out', () => {

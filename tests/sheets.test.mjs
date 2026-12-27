@@ -1,10 +1,12 @@
+// Google Sheets: links, download (with a fake fetch), and real .xlsx files to lines.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const sheets = require('../shared/lib/sheets.js');
-const { XLSX, workbookBytes, fakeFetch, okResponse } = require('./helpers/env.cjs');
+const { createLogger } = require('../shared/lib/log.js');
+const { XLSX, workbookBytes, fakeFetch, okResponse, createFakeConsole } = require('./helpers/env.cjs');
 
 const URL = 'https://docs.google.com/spreadsheets/d/1AbCDefGhiXyz/edit#gid=0';
 
@@ -12,13 +14,28 @@ test('extracts the spreadsheet ID from the usual link forms', () => {
   for (const url of [
     'https://docs.google.com/spreadsheets/d/1AbCDefGhiXyz/edit#gid=0',
     'https://docs.google.com/spreadsheets/d/1AbCDefGhiXyz/edit?usp=sharing',
-    'https://docs.google.com/spreadsheets/d/1AbCDefGhiXyz/'
+    'https://docs.google.com/spreadsheets/d/1AbCDefGhiXyz/',
+    'https://docs.google.com/spreadsheets/u/1/d/1AbCDefGhiXyz/edit' // signed in to several accounts
   ]) {
     assert.equal(sheets.extractSpreadsheetId(url), '1AbCDefGhiXyz');
   }
   assert.equal(sheets.extractSpreadsheetId('https://example.com/doc'), null);
   assert.equal(sheets.extractSpreadsheetId(''), null);
   assert.equal(sheets.extractSpreadsheetId(null), null);
+});
+
+test('a "Publish to web" link is recognised and explained', async () => {
+  const published = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vAbCdEf/pubhtml';
+  assert.equal(sheets.extractSpreadsheetId(published), null, '"e" is not a spreadsheet ID');
+  const fetchImpl = fakeFetch(new Error('must not download'));
+  await assert.rejects(sheets.loadFromSheetUrl(published, { XLSX, fetchImpl }), /"Publish to web" link/);
+  assert.deepEqual(fetchImpl.urls, []);
+});
+
+test('only the ID is taken from a pasted link, never the host', async () => {
+  const fetchImpl = fakeFetch({ ok: false, status: 404 });
+  await assert.rejects(sheets.loadFromSheetUrl('https://evil.example/spreadsheets/d/abc/edit', { XLSX, fetchImpl }));
+  assert.deepEqual(fetchImpl.urls, ['https://docs.google.com/spreadsheets/d/abc/export?format=xlsx']);
 });
 
 test('builds the .xlsx export link', () => {
@@ -113,4 +130,21 @@ test('loadFromSheetUrl rejects links that are not Google Sheets', async () => {
 test('loadFromSheetUrl needs the spreadsheet reader', async () => {
   await assert.rejects(sheets.loadFromSheetUrl(URL, { fetchImpl: fakeFetch(okResponse(new ArrayBuffer(0))) }), /SheetJS/);
   await assert.rejects(sheets.loadFromSheetUrl(URL), /SheetJS/);
+});
+
+test('every step of a download is logged, without giving the sheet away', async () => {
+  const id = '1AbCDefGhiXyz0123456789';
+  const res = { ...okResponse(workbookBytes({ Movies: [['Heat (1995)']], Series: [['Fargo (1996)'], ['Lost (2004)']] })),
+    headers: { get: (name) => (name === 'content-type' ? 'application/xlsx' : null) } };
+  const fake = createFakeConsole();
+  await sheets.loadFromSheetUrl(`https://docs.google.com/spreadsheets/d/${id}/edit`,
+    { XLSX, fetchImpl: fakeFetch(res), log: createLogger('sheet', fake) });
+  const lines = fake.at('info').map((l) => l.replace(/(ms|bytes)=\d+/g, '$1=N'));
+  assert.deepEqual(lines, [
+    '[FinderWeb] sheet: Download started sheet=1AbC…',
+    '[FinderWeb] sheet: Google answered status=200 type=application/xlsx ms=N',
+    '[FinderWeb] sheet: Download finished bytes=N ms=N',
+    '[FinderWeb] sheet: Spreadsheet read tabs=2 rows=3 ms=N'
+  ]);
+  assert.ok(!fake.lines.join().includes(id));
 });

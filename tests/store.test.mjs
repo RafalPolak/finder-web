@@ -1,3 +1,4 @@
+// Stored list and settings, and converting a list cached by an older version.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';

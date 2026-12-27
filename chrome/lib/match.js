@@ -63,18 +63,20 @@
   var DEFAULT_PATTERN = deps.DEFAULT_PATTERN;
 
   var DEFAULT_FUZZY_THRESHOLD = 0.8;
+  // Below 0.7 title slices get too short for the pigeonhole filter (see sliceTitle).
   var MIN_FUZZY_THRESHOLD = 0.7;
   var MAX_FUZZY_THRESHOLD = 1;
-  var WEAK_TITLE_MAX_LEN = 4;
-  var FUZZY_MIN_TITLE_LEN = 8;
-  var YEAR_TOLERANCE = 1;
-  var YEAR_NEAR_WORDS = 8;
+  var WEAK_TITLE_MAX_LEN = 4;       // characters; up to this a title only matches as "title year"
+  var FUZZY_MIN_TITLE_LEN = 8;      // characters; one typo changes too much of a shorter title
+  var YEAR_TOLERANCE = 1;           // sources often disagree by a year
+  var YEAR_NEAR_WORDS = 8;          // how far from the title its year may be for a partial match
   var PARTIAL_SCORE = 0.85;
   var PARTIAL_SCORE_NEAR_YEAR = 0.8;
-  var SNIPPET_BEFORE = 60;
+  var SNIPPET_BEFORE = 60;          // characters of page text shown around a match
   var SNIPPET_AFTER = 80;
-  var BIT_PARALLEL_MAX = 32;
+  var BIT_PARALLEL_MAX = 32;        // bits in a JavaScript bitwise operand (see myersDistance)
   var TIER_RANK = { exact: 3, partial: 2, fuzzy: 1 };
+  // Used for very short titles when the user's own pattern would be too loose for them.
   var WEAK_PATTERN = parsePattern('{title} {year}');
 
   // ---------- small text helpers ----------
@@ -94,10 +96,8 @@
     }
   }
 
-  function hasWord(haystack, word) {
-    return indexOfWord(haystack, word, 0) !== -1;
-  }
-
+  // Two rows of the distance table, reused between calls: allocating them for
+  // every comparison would dominate the running time.
   var rowA = new Int32Array(64);
   var rowB = new Int32Array(64);
 
@@ -171,6 +171,7 @@
     return score;
   }
 
+  /** A usable similarity threshold from whatever is stored or typed; the default when it is not a number. */
   function clampThreshold(value) {
     var n = Number(value);
     if (value === null || value === undefined || value === '' || !isFinite(n)) return DEFAULT_FUZZY_THRESHOLD;
@@ -179,6 +180,7 @@
 
   // ---------- dataset compilation ----------
 
+  /** Append an entry id to the list kept under `key`. */
   function addToIndex(index, key, id) {
     var list = index.get(key);
     if (!list) {
@@ -196,6 +198,9 @@
    *   tokenIndex     significant word -> entries with that word in the title
    *   weakYearIndex  year -> short titles, which only match as "title year"
    *   fuzzyYearIndex year -> fuzzy-eligible titles whose match needs that year
+   *
+   * `unmatchable` counts the entries that can never be found: no Latin letter
+   * or digit in the title, or a very short title without a year.
    */
   function compileDataset(entries, options) {
     var opts = options || {};
@@ -206,6 +211,7 @@
     var tokenIndex = new Map();
     var weakYearIndex = new Map();
     var fuzzyYearIndex = new Map();
+    var unmatchable = 0;
 
     for (var id = 0; id < entries.length; id++) {
       var entry = entries[id];
@@ -236,7 +242,10 @@
         maxEdits: 0
       });
 
-      if (!matchable) continue;
+      if (!matchable) {
+        unmatchable++;
+        continue;
+      }
       if (weak) {
         addToIndex(weakYearIndex, yearNum, id);
         continue;
@@ -250,12 +259,14 @@
       tokenIndex: tokenIndex,
       weakYearIndex: weakYearIndex,
       fuzzyYearIndex: fuzzyYearIndex,
-      pattern: pattern
+      pattern: pattern,
+      unmatchable: unmatchable
     };
   }
 
   // ---------- per-block helpers ----------
 
+  /** Normalize one page block and note where its words and years are. */
   function prepareBlock(block) {
     var normalized = normalizeWithMap(block.text);
     var text = normalized.text;
@@ -287,6 +298,7 @@
     };
   }
 
+  /** Add every id of an index list (or nothing, when the key was absent) to a Set. */
   function addAll(target, list) {
     if (list) for (var k = 0; k < list.length; k++) target.add(list[k]);
   }
@@ -385,6 +397,7 @@
     return isYearToken(tok) && Math.abs(Number(tok) - yearNum) > YEAR_TOLERANCE;
   }
 
+  /** True when every `required` word is among tokens[start, start + size). */
   function containsAll(tokens, start, size, required) {
     for (var r = 0; r < required.length; r++) {
       var found = false;
@@ -610,6 +623,7 @@
     });
   }
 
+  /** Which of two places to report for an entry: higher tier, then score, then the shorter block. */
   function isBetter(a, b) {
     var ra = TIER_RANK[a.hit.tier];
     var rb = TIER_RANK[b.hit.tier];
@@ -618,6 +632,7 @@
     return a.block.text.length < b.block.text.length;
   }
 
+  /** Keep this hit if it beats the best one so far for its entry. */
   function consider(best, h, block) {
     var choice = { item: h.item, hit: h.hit, block: block };
     var current = best.get(h.item.id);
@@ -658,6 +673,7 @@
     };
   }
 
+  /** The plain object the panel renders for one matched entry. */
   function makeResult(choice) {
     var entry = choice.item.entry;
     return {
@@ -675,6 +691,7 @@
     };
   }
 
+  /** Sort order of the result list: tier, score, then title. */
   function compareResults(a, b) {
     var byTier = TIER_RANK[b.tier] - TIER_RANK[a.tier];
     if (byTier) return byTier;
@@ -698,6 +715,7 @@
     var best = new Map();
     var strictByBlock = [];
 
+    // First pass: exact and partial matches in every block.
     prepared.forEach(function (blk, bi) {
       var hits = [];
       strictCandidates(compiled, blk).forEach(function (id) {
@@ -710,6 +728,8 @@
       kept.forEach(function (h) { consider(best, h, blk); });
     });
 
+    // Second pass: fuzzy, only for entries the first pass did not find anywhere.
+    // It is by far the more expensive rule, and could not beat those matches.
     prepared.forEach(function (blk, bi) {
       var hits = [];
       fuzzyCandidates(compiled, blk).forEach(function (id) {
@@ -744,13 +764,11 @@
     FUZZY_MIN_TITLE_LEN: FUZZY_MIN_TITLE_LEN,
     YEAR_NEAR_WORDS: YEAR_NEAR_WORDS,
     sliceTitle: sliceTitle,
-    TIER_RANK: TIER_RANK,
     compileDataset: compileDataset,
     matchBlocks: matchBlocks,
     groupByTier: groupByTier,
     clampThreshold: clampThreshold,
     indexOfWord: indexOfWord,
-    hasWord: hasWord,
     levenshtein: levenshtein,
     buildPeq: buildPeq,
     myersDistance: myersDistance

@@ -5,6 +5,7 @@ const path = require('node:path');
 const { JSDOM } = require('jsdom');
 const lib = require('./lib.cjs');
 const { createFakeApi } = require('./fake-api.cjs');
+const { createFakeConsole } = require('./fake-console.cjs');
 const { createPanel } = require('../../shared/panel/panel.js');
 const XLSX = require('../../shared/vendor/xlsx.mini.min.js');
 
@@ -69,27 +70,37 @@ function fakeFetch(response) {
   return fn;
 }
 
+/** A successful download of these bytes. */
 function okResponse(bytes) {
   return { ok: true, status: 200, arrayBuffer: async () => bytes };
 }
 
-/** The panel in a fresh jsdom document, not booted yet. */
+/** A promise that waits until the test calls open(), to hold back a download or a page. */
+function createGate() {
+  let open;
+  const wait = new Promise((resolve) => { open = resolve; });
+  return { wait, open };
+}
+
+/** The panel in a fresh jsdom document, not booted yet. `log` records what it logs. */
 function setupPanel(options = {}) {
   const dom = new JSDOM(PANEL_HTML);
   const api = options.api || createFakeApi(options.apiOptions);
   const timers = createTimers();
+  const log = createFakeConsole();
   const panel = createPanel({
     document: dom.window.document,
     api,
     lib,
     XLSX,
     fetch: options.fetch,
+    console: log,
     setTimeout: timers.setTimeout,
     clearTimeout: timers.clearTimeout,
     now: () => options.now ?? NOW
   });
   const $ = (id) => dom.window.document.getElementById(id);
-  return { dom, window: dom.window, document: dom.window.document, $, api, panel, timers };
+  return { dom, window: dom.window, document: dom.window.document, $, api, panel, timers, log };
 }
 
 /** A stored dataset in the current format. */
@@ -111,6 +122,8 @@ module.exports = {
   XLSX,
   lib,
   createFakeApi,
+  createFakeConsole,
+  createGate,
   createTimers,
   flush,
   workbookBytes,

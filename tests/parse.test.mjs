@@ -1,9 +1,10 @@
+// Reading a list line: title, year, translated title, and what is removed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { parseLine, parseLines, stripNoise, stripTrailingNotes, cleanTitle, cleanAltTitle } =
+const { MAX_LINE_LENGTH, parseLine, parseLines, stripNoise, stripTrailingNotes, cleanTitle, cleanAltTitle } =
   require('../shared/lib/parse.js');
 
 test('the English title is the text before the year; the rest is display-only', () => {
@@ -92,6 +93,17 @@ test('parseLines drops unusable lines and keeps the tab (null when not given)', 
   assert.equal(entries.length, 2);
   assert.ok(entries.every((e) => e.tab === 'Tab1'));
   assert.equal(parseLines(['Cars (2006)'])[0].tab, null);
+});
+
+test('an absurdly long line is shortened instead of freezing the panel', () => {
+  // Without the limit each of these takes seconds (a cell can hold 50,000 characters).
+  const started = Date.now();
+  for (const filler of ['('.repeat(50000), '[ '.repeat(25000), 'a' + '-'.repeat(49000) + 'b']) {
+    const entry = parseLine('The Guardian (2006) ' + filler);
+    assert.equal(entry.title, 'The Guardian');
+    assert.ok(entry.raw.length <= MAX_LINE_LENGTH);
+  }
+  assert.ok(Date.now() - started < 1000, 'took ' + (Date.now() - started) + ' ms');
 });
 
 test('noise helpers', () => {

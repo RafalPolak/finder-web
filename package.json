@@ -12,7 +12,7 @@
     "package": "powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 -Package"
   },
   "engines": {
-    "node": ">=22.8"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "browserSupport": {
     "policy": "At least the last 5 major versions of each browser, and the current Firefox ESR",

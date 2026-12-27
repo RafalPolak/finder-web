@@ -1,10 +1,16 @@
 // In-memory stand-in for the parts of the chrome/browser extension API the panel uses.
 // Every behaviour can be overridden per test through the returned object.
 
+/** Storage keeps copies, like the real one: later changes to the object must not show up in it. */
 function clone(value) {
   return value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 }
 
+/**
+ * options: granted, grantOnRequest (website access), tab (the active tab, null
+ * for none), windowId, pageBlocks (texts of the page). The returned api also has
+ * calls (what was called), store (what is stored) and listeners (tab events).
+ */
 function createFakeApi(options = {}) {
   const store = {};
   const calls = [];
@@ -24,6 +30,10 @@ function createFakeApi(options = {}) {
     windowId: options.windowId === undefined ? 1 : options.windowId,
     pageBlocks: options.pageBlocks || [],
     executeScriptImpl: null,
+
+    runtime: {
+      getManifest: () => ({ version: '9.9.9' })
+    },
 
     storage: {
       local: {
