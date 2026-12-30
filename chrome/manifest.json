@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FinderWeb",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Check whether the items in your dataset (e.g. a movie collection tracked in a Google Sheet) already appear on the current page.",
   "minimum_chrome_version": "151",
   "action": {

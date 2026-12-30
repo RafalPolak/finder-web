@@ -36,9 +36,31 @@ the browser's extension storage.
 - [Known limitations](#known-limitations)
 - [License](#license)
 
-## What changed since 1.1.1
+## What changed in 1.2.0
 
-Not released yet; the version number in the manifests is still 1.1.1.
+Fix lost lists and missed titles, add execution log
+
+Fixes from a full review of the code, each with a regression test:
+
+- A background sheet refresh could overwrite a list loaded in the meantime, or bring back one that had been cleared.
+- A slow scan of the previous tab could replace the current tab's results.
+- Titles were missed beyond the first 300 characters of a text block, in deeply indented rows and in pre, blockquote and body text.
+- Text hidden with CSS could count as a match, and words were cut in half at the block limit.
+- The outline stayed on the page after clicking a result twice.
+- Two settings saved at once could lose one, and storage failures were silent.
+- Sheet links with /u/N/ were rejected, and "Publish to web" links gave a misleading error.
+- Very long cells could freeze the panel for seconds; lines are now limited to 1,000 characters.
+
+Logging: new shared/lib/log.js writes the main steps to the browser
+console with counts, timings and error causes. FinderWeb's own messages
+leave out titles, sheet links and page addresses.
+
+Also:
+
+- Comments throughout the code and tests; unused code removed.
+- README: log and troubleshooting, changes since 1.1.1, more known limitations, corrected claims.
+- engines.node now matches what jsdom 31 requires.
+- A test fails if a secret or a real sheet link enters the repository.
 
 **Titles that were missed on a page are now found:**
 
